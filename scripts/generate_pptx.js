@@ -1,11 +1,13 @@
 const path = require("path");
 const fs = require("fs");
+const { execFileSync } = require("child_process");
 const PptxGenJS = require("pptxgenjs");
 
 const ROOT = path.resolve(__dirname, "..");
 const GRAPH_DIR = path.join(ROOT, "entregables", "graficos");
 const TEST_REPORT = path.join(ROOT, "build", "test-report.json");
 const OUT_PPTX = path.join(ROOT, "entregables", "Presentacion_NABC_Cachipun_EFT.pptx");
+const OUT_PDF = path.join(ROOT, "entregables", "Presentacion_NABC_Cachipun_EFT.pdf");
 
 const C = {
   NAVY: "0F172A",
@@ -80,7 +82,13 @@ function main() {
   const testData = JSON.parse(fs.readFileSync(TEST_REPORT, "utf8"));
   const gm = testData.gasMetrics;
   const totalGas =
+    testData.totalCycleGas ||
     gm.createMatch + gm.joinMatch + gm.commitMoveP1 + gm.commitMoveP2 + gm.revealMoveP1 + gm.revealMoveP2AndSbt;
+  const bytecodeSize = testData.bytecodeSize || 14625;
+  const ethClpRef = 2850000;
+  const l1Clp = Math.round((totalGas * 12e9 * ethClpRef) / 1e18);
+  const l2Clp = Math.max(1, Math.round((totalGas * 0.05e9 * ethClpRef) / 1e18));
+  const fmt = (n) => n.toLocaleString("es-CL");
 
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
@@ -115,11 +123,11 @@ function main() {
     fill: { color: C.NAVY2 }, line: { color: "334155", width: 1 }, rectRadius: 0.1,
   });
   s1.addText(
-    "• Evaluación: Evaluación Final Transversal (EFT — Pitch 5 min + Defensa Individual)\n" +
-    "• Integrantes: Cristóbal Meriño (Bloque 1: N + A) y Maiquel Puma (Bloque 2: B + C + Normativa)\n" +
-    "• Docente: Gonzalo García  |  Fecha: Jueves 10 de diciembre de 2026\n" +
+    "• Evaluación: Evaluación Final Transversal (EFT — Encargo Grupal 20% + Defensa Individual 80% · Máx. 3 integrantes)\n" +
+    "• Integrantes: Cristóbal Meriño (Bloque 1: N + A) y Maiquel Puma (Bloque 2: B + C + Normativa) | Pitch: máx. 5 min\n" +
+    "• Docente: Gonzalo García  |  Semanas 15–18 (TAITE9)  |  Entrega: Jueves 10 de diciembre de 2026\n" +
     "• Trazabilidad del Caso: EP2 (DApp ETH) → EP3 (Dictamen Normativo) → EFT (Implementación Fase 1 Cumplimiento)",
-    { x: 1.15, y: 4.52, w: 11.0, h: 1.75, fontFace: "Calibri", fontSize: 13.5, color: C.WHITE, lineSpacingMultiple: 1.35 }
+    { x: 1.15, y: 4.52, w: 11.0, h: 1.75, fontFace: "Calibri", fontSize: 13, color: C.WHITE, lineSpacingMultiple: 1.35 }
   );
 
   // ===========================================================================
@@ -164,10 +172,10 @@ function main() {
   });
 
   addCard(s3, 8.75, 1.15, 4.15, 2.85, "Pila de Trabajo (Tech Stack)",
-    "• Smart Contract: Solidity ^0.8.24 (compilado con solc 0.8.39, bytecode 13.476 B, licencia MIT).\n" +
+    `• Smart Contract: Solidity ^0.8.24 (compilado con solc 0.8.39, bytecode ${fmt(bytecodeSize)} B, licencia MIT).\n` +
     "• Red / EVM: Ethereum EVM (Cancun), compatible con Sepolia, Arbitrum/Optimism L2 y EDR local.\n" +
     "• Wallets & Crypto: Ethers.js v6, MetaMask (EIP-1193), ECDSA secp256k1 y Keccak-256.\n" +
-    "• Frontend & QA: HTML5/CSS3/JS en GitHub Pages (/docs) + Suite de 9 pruebas EVM.",
+    `• Frontend & QA: HTML5/CSS3/JS en GitHub Pages (/docs) + Suite de ${testData.totalTests} pruebas EVM.`,
     C.CYAN, "ECFEFF"
   );
 
@@ -248,12 +256,12 @@ function main() {
   });
 
   addCard(s5, 8.78, 1.18, 4.12, 3.7, "Resultados Verificados (2.1)",
-    `• Compilación limpia: solc 0.8.39 (0 errores, 13.476 B).\n` +
-    `• Suite EVM EDR Cancun: 9/9 pruebas PASS.\n` +
+    `• Compilación limpia: solc 0.8.39 (0 errores, ${fmt(bytecodeSize)} B).\n` +
+    `• Suite EVM EDR Cancun: ${testData.passed}/${testData.totalTests} pruebas PASS.\n` +
     `• Prueba Web UI End-to-End: 0 errores consola.\n` +
-    `• Ciclo completo partida: ${totalGas.toLocaleString("es-CL")} gas.\n` +
-    `• Costo L1 (12 gwei): ~$21.773 CLP (inviable).\n` +
-    `• Costo L2 Arbitrum (0,05 gwei): ~$91 CLP (>99,5% ahorro).`,
+    `• Ciclo completo partida: ${fmt(totalGas)} gas.\n` +
+    `• Costo L1 (12 gwei): ~$${fmt(l1Clp)} CLP (inviable).\n` +
+    `• Costo L2 Arbitrum (0,05 gwei): ~$${fmt(l2Clp)} CLP (>99,5% ahorro).`,
     C.GREEN, C.GREEN_LIGHT
   );
 
@@ -346,9 +354,9 @@ function main() {
   });
 
   const summaryBoxes = [
-    ["Smart Contract Funcional", "CachipunArena.sol (solc 0.8.39)\nCommit-Reveal + Firma T&C + SBT + DAO-Lite\n9/9 Pruebas EVM Cancun PASS"],
+    ["Smart Contract Funcional", `CachipunArena.sol (solc 0.8.39)\nCommit-Reveal + Firma T&C + SBT + DAO-Lite\n${testData.passed}/${testData.totalTests} Pruebas EVM Cancun PASS`],
     ["DApp Web3 Desplegable", "Interfaz HTML/JS + Ethers v6 en /docs\nModo Sandbox ECDSA + MetaMask + Nodo Local\n0 errores JS · Export CSV/JSON SII"],
-    ["Cumplimiento Normativo", "100% lícito en Fase 1 No Monetaria\nLey 19.995, Ley 21.719 (ZKP), Ley 21.663\nSostenibilidad L2: ~$91 CLP/partida"],
+    ["Cumplimiento Normativo", `100% lícito en Fase 1 No Monetaria\nLey 19.995, Ley 21.719 (ZKP), Ley 21.663\nSostenibilidad L2: ~$${fmt(l2Clp)} CLP/partida`],
   ];
   summaryBoxes.forEach((b, i) => {
     const bx = 0.85 + i * 4.0;
@@ -379,6 +387,17 @@ function main() {
 
   pptx.writeFile({ fileName: OUT_PPTX }).then(() => {
     console.log("Presentación NABC guardada en:", OUT_PPTX);
+    try {
+      const psCmd =
+        `$pp = New-Object -ComObject PowerPoint.Application; ` +
+        `$pres = $pp.Presentations.Open('${OUT_PPTX}', $true, $false, $false); ` +
+        `$pres.SaveAs('${OUT_PDF}', 32); ` +
+        `$pres.Close(); $pp.Quit()`;
+      execFileSync("powershell", ["-NoProfile", "-Command", psCmd], { stdio: "inherit" });
+      console.log("PDF NABC exportado en:", OUT_PDF);
+    } catch (err) {
+      console.warn("Aviso al exportar PDF vía PowerPoint COM:", err.message);
+    }
   });
 }
 

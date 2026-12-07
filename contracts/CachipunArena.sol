@@ -91,9 +91,9 @@ contract CachipunArena {
     // ERRORES PERSONALIZADOS
     // =========================================================================
 
-    error OnlyGovernanceAdmin();
     error TermsNotAccepted();
     error ZkpAgeNotVerified();
+    error NullifierAlreadyUsed();
     error InvalidSignature();
     error InvalidMove();
     error MatchNotFound();
@@ -106,8 +106,10 @@ contract CachipunArena {
     error DeadlineNotReached();
     error TimeoutExpired();
     error ZeroNullifier();
+    error NonExistentToken();
     error SoulboundNonTransferable();
     error ProposalNotFound();
+    error ProposalAlreadyExecuted();
     error AlreadyVoted();
     error VotingClosed();
     error VotingStillActive();
@@ -125,25 +127,27 @@ contract CachipunArena {
 
     bytes32 public immutable TERMS_HASH;
 
-    address public admin;
-    address public zkpIdentityOracle;
-    address public vrfCoordinatorOracle;
-    address public priceFeedOracle;
+    address public immutable admin;
+    address public immutable zkpIdentityOracle;
+    address public immutable vrfCoordinatorOracle;
+    address public immutable priceFeedOracle;
 
     // Parámetros gobernables vía DAO-lite (acotados sin custodia financiera)
     uint256 public revealTimeoutSeconds = 300; // 5 minutos por defecto
     uint256 public pointsPerWin = 100;
     uint256 public constant DRAW_POINTS = 25;
 
-    // Oráculo referencial ETH/CLP (8 decimales implícitos o CLP entero por ETH)
+    // Oráculo referencial ETH/CLP (CLP entero por ETH + nonce anti-replay)
     uint256 public referenceEthClpPrice = 2_850_000; // Valor referencial inicial: $2.850.000 CLP / ETH
     uint256 public priceFeedUpdatedAt;
+    uint256 public priceFeedNonce;
 
     uint256 public totalMatches;
     uint256 public totalSbtsMinted;
     uint256 public totalProposals;
 
     mapping(address => PlayerProfile) private profiles;
+    mapping(bytes32 => bool) public usedZkpNullifiers;
     mapping(uint256 => Match) private matches;
     mapping(uint256 => address) private sbtOwners;
     mapping(address => uint256) private sbtBalances;
@@ -151,9 +155,11 @@ contract CachipunArena {
     mapping(uint256 => mapping(address => bool)) public hasVoted;
 
     // =========================================================================
-    // EVENTOS DE AUDITORÍA ON-CHAIN
+    // EVENTOS DE AUDITORÍA ON-CHAIN (INCLUYE ERC-721 / ERC-5192)
     // =========================================================================
 
+    event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
+    event Locked(uint256 tokenId);
     event ZkpAgeVerified(address indexed player, bytes32 indexed nullifierHash, bool isAdult);
     event TermsSigned(address indexed player, bytes32 indexed termsHash, bytes signature);
     event MatchCreated(uint256 indexed matchId, address indexed player1, uint256 pointsStake, bool useVrfTieBreaker);
@@ -163,7 +169,7 @@ contract CachipunArena {
     event VrfTieBreakRequested(uint256 indexed matchId);
     event MatchResolved(uint256 indexed matchId, address indexed winner, bool isDraw, string resolutionReason);
     event SbtMintedOrUpgraded(address indexed player, uint256 indexed tokenId, SbtTier newTier);
-    event EthClpReferenceUpdated(uint256 ethClpPrice, uint256 timestamp);
+    event EthClpReferenceUpdated(uint256 ethClpPrice, uint256 nonce, uint256 timestamp);
     event ProposalCreated(uint256 indexed proposalId, address indexed proposer, string description);
     event ProposalVoted(uint256 indexed proposalId, address indexed voter, bool support);
     event ProposalExecuted(uint256 indexed proposalId, uint256 newRevealTimeout, uint256 newPointsPerWin);
@@ -185,11 +191,6 @@ contract CachipunArena {
     // MODIFICADORES
     // =========================================================================
 
-    modifier onlyAdmin() {
-        if (msg.sender != admin) revert OnlyGovernanceAdmin();
-        _;
-    }
-
     modifier onlyVerifiedParticipant() {
         PlayerProfile storage p = profiles[msg.sender];
         if (!p.termsAccepted) revert TermsNotAccepted();
@@ -205,7 +206,7 @@ contract CachipunArena {
      * @notice Registra una atestación booleana emitida por el Oráculo de Identidad ZKP off-chain.
      *         Cumple privacidad por diseño (Ley 21.719): no almacena RUT, nombre ni fecha de nacimiento.
      * @param player Dirección del jugador.
-     * @param zkpNullifier Hash nulo criptográfico que evita múltiples cuentas por la misma prueba.
+     * @param zkpNullifier Hash nulo criptográfico único que evita reutilización entre distintas billeteras.
      * @param isAdult Resultado booleano de mayoría de edad (+18).
      * @param oracleSignature Firma ECDSA del oráculo ZKP autorizando esta atestación.
      */
@@ -217,6 +218,9 @@ contract CachipunArena {
     ) external {
         if (zkpNullifier == bytes32(0)) revert ZeroNullifier();
         if (!isAdult) revert ZkpAgeNotVerified();
+        if (usedZkpNullifiers[zkpNullifier] && profiles[player].zkpNullifier != zkpNullifier) {
+            revert NullifierAlreadyUsed();
+        }
 
         bytes32 payloadHash = keccak256(
             abi.encodePacked("CACHIPUN_ZKP_ADULT", block.chainid, address(this), player, zkpNullifier, isAdult)
@@ -224,6 +228,7 @@ contract CachipunArena {
         address recovered = _recoverEthSignedMessageSigner(payloadHash, oracleSignature);
         if (recovered != zkpIdentityOracle) revert InvalidSignature();
 
+        usedZkpNullifiers[zkpNullifier] = true;
         PlayerProfile storage p = profiles[player];
         p.registered = true;
         p.zkpAdultVerified = true;
@@ -371,13 +376,20 @@ contract CachipunArena {
     }
 
     /**
-     * @notice Si un jugador abandona o retiene su revelación tras vencer el plazo, el rival honesto reclama la victoria.
+     * @notice Si un jugador abandona o retiene su revelación tras vencer el plazo, el rival honesto reclama la victoria;
+     *         también permite cancelar lobbies sin oponente o resolver empate si el oráculo VRF expira.
      */
     function claimTimeoutWin(uint256 matchId) external {
         Match storage m = matches[matchId];
         if (m.id == 0) revert MatchNotFound();
         if (block.timestamp <= m.deadline) revert DeadlineNotReached();
         if (msg.sender != m.player1 && msg.sender != m.player2) revert NotMatchParticipant();
+
+        if (m.status == MatchStatus.WaitingForOpponent) {
+            m.status = MatchStatus.CancelledByTimeout;
+            emit MatchResolved(m.id, address(0), false, "Partida cancelada por expiracion sin oponente");
+            return;
+        }
 
         if (m.status == MatchStatus.Committing) {
             if (m.commit1 != bytes32(0) && m.commit2 == bytes32(0) && msg.sender == m.player1) {
@@ -404,6 +416,11 @@ contract CachipunArena {
             }
             m.status = MatchStatus.CancelledByTimeout;
             emit MatchResolved(m.id, address(0), false, "Partida cancelada por falta de revelacion");
+            return;
+        }
+
+        if (m.status == MatchStatus.AwaitingVrfTieBreak) {
+            _resolveAsDraw(m, "Empate por timeout de oraculo VRF");
             return;
         }
 
@@ -439,19 +456,22 @@ contract CachipunArena {
 
     /**
      * @notice Actualiza la tasa referencial ETH/CLP enviada por el Oráculo de Precios (solo fines informativos de gas).
+     *         Incluye priceFeedNonce en el digest firmado para evitar replay de precios antiguos.
      */
     function updateReferenceEthClpPrice(uint256 newEthClpPrice, bytes calldata priceOracleSignature) external {
         if (newEthClpPrice == 0) revert InvalidParameterRange();
 
+        uint256 currentNonce = priceFeedNonce;
         bytes32 digest = keccak256(
-            abi.encodePacked("CACHIPUN_ETH_CLP", block.chainid, address(this), newEthClpPrice)
+            abi.encodePacked("CACHIPUN_ETH_CLP", block.chainid, address(this), currentNonce, newEthClpPrice)
         );
         address recovered = _recoverEthSignedMessageSigner(digest, priceOracleSignature);
         if (recovered != priceFeedOracle) revert InvalidSignature();
 
+        priceFeedNonce = currentNonce + 1;
         referenceEthClpPrice = newEthClpPrice;
         priceFeedUpdatedAt = block.timestamp;
-        emit EthClpReferenceUpdated(newEthClpPrice, block.timestamp);
+        emit EthClpReferenceUpdated(newEthClpPrice, currentNonce, block.timestamp);
     }
 
     /**
@@ -463,8 +483,16 @@ contract CachipunArena {
     }
 
     // =========================================================================
-    // 4. SOULBOUND TOKENS (SBT ERC-721 INTRANSFERIBLE)
+    // 4. SOULBOUND TOKENS (SBT ERC-721 / ERC-5192 INTRANSFERIBLE)
     // =========================================================================
+
+    function supportsInterface(bytes4 interfaceId) external pure returns (bool) {
+        return
+            interfaceId == 0x01ffc9a7 || // ERC-165
+            interfaceId == 0x80ac58cd || // ERC-721
+            interfaceId == 0x5b5e139f || // ERC-721Metadata
+            interfaceId == 0xb45a3c0e;   // ERC-5192 Minimal Soulbound NFTs
+    }
 
     function name() external pure returns (string memory) {
         return "Cachipun Arena Achievement SBT";
@@ -480,17 +508,31 @@ contract CachipunArena {
 
     function ownerOf(uint256 tokenId) external view returns (address) {
         address owner = sbtOwners[tokenId];
-        require(owner != address(0), "SBT inexistente");
+        if (owner == address(0)) revert NonExistentToken();
         return owner;
     }
 
     function tokenURI(uint256 tokenId) external view returns (string memory) {
         address owner = sbtOwners[tokenId];
-        require(owner != address(0), "SBT inexistente");
+        if (owner == address(0)) revert NonExistentToken();
         SbtTier tier = profiles[owner].sbtTier;
         if (tier == SbtTier.Oro) return "ipfs://cachipun-sbt/oro-campeon-l2.json";
         if (tier == SbtTier.Plata) return "ipfs://cachipun-sbt/plata-estratega.json";
         return "ipfs://cachipun-sbt/bronce-iniciado.json";
+    }
+
+    function locked(uint256 tokenId) external view returns (bool) {
+        if (sbtOwners[tokenId] == address(0)) revert NonExistentToken();
+        return true;
+    }
+
+    function getApproved(uint256 tokenId) external view returns (address) {
+        if (sbtOwners[tokenId] == address(0)) revert NonExistentToken();
+        return address(0);
+    }
+
+    function isApprovedForAll(address, address) external pure returns (bool) {
+        return false;
     }
 
     /// @dev Bloqueo estricto de transferencia para impedir especulación financiera (Soulbound Token).
@@ -559,8 +601,8 @@ contract CachipunArena {
     function executeGovernanceProposal(uint256 proposalId) external {
         DaoProposal storage prop = proposals[proposalId];
         if (prop.id == 0) revert ProposalNotFound();
-        if (prop.executed) revert InvalidMatchState();
-        // Permite ejecución inmediata si alcanza mayoría o tras cierre de ventana (admin o consenso)
+        if (prop.executed) revert ProposalAlreadyExecuted();
+        // Permite ejecución inmediata si alcanza mayoría con quórum >= 2 o tras cierre de ventana
         if (block.timestamp <= prop.deadline && prop.votesFor < 2) revert VotingStillActive();
         if (prop.votesFor <= prop.votesAgainst) revert ProposalNotApproved();
 
@@ -621,16 +663,11 @@ contract CachipunArena {
         if (m.move1 == m.move2) {
             if (m.useVrfTieBreaker) {
                 m.status = MatchStatus.AwaitingVrfTieBreak;
+                m.deadline = block.timestamp + revealTimeoutSeconds;
                 emit VrfTieBreakRequested(m.id);
                 return;
             }
-            m.status = MatchStatus.Resolved;
-            m.isDraw = true;
-            profiles[m.player1].draws += 1;
-            profiles[m.player2].draws += 1;
-            profiles[m.player1].reputationPoints += DRAW_POINTS;
-            profiles[m.player2].reputationPoints += DRAW_POINTS;
-            emit MatchResolved(m.id, address(0), true, "Empate determinista en Commit-Reveal");
+            _resolveAsDraw(m, "Empate determinista en Commit-Reveal");
             return;
         }
 
@@ -641,6 +678,16 @@ contract CachipunArena {
 
         address winner = p1Wins ? m.player1 : m.player2;
         _finalizeVictory(m, winner, "Resolucion determinista Commit-Reveal");
+    }
+
+    function _resolveAsDraw(Match storage m, string memory reason) internal {
+        m.status = MatchStatus.Resolved;
+        m.isDraw = true;
+        profiles[m.player1].draws += 1;
+        profiles[m.player2].draws += 1;
+        profiles[m.player1].reputationPoints += DRAW_POINTS;
+        profiles[m.player2].reputationPoints += DRAW_POINTS;
+        emit MatchResolved(m.id, address(0), true, reason);
     }
 
     function _finalizeVictory(Match storage m, address winner, string memory reason) internal {
@@ -677,6 +724,8 @@ contract CachipunArena {
             p.sbtTier = targetTier;
             sbtOwners[newTokenId] = player;
             sbtBalances[player] = 1;
+            emit Transfer(address(0), player, newTokenId);
+            emit Locked(newTokenId);
             emit SbtMintedOrUpgraded(player, newTokenId, targetTier);
         } else if (uint8(targetTier) > uint8(p.sbtTier)) {
             p.sbtTier = targetTier;

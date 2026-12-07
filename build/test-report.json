@@ -1,23 +1,25 @@
 {
-  "timestamp": "2026-12-07T02:49:44.524Z",
+  "timestamp": "2026-12-07T11:58:57.656Z",
   "compiler": "0.8.39+commit.ce47f2c8.Emscripten.clang",
-  "contractAddress": "0x773c814a68794B9Bc3cD8c678A72c924De41F59B",
+  "bytecodeSize": 14625,
+  "contractAddress": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
   "totalTests": 9,
   "passed": 9,
+  "totalCycleGas": 640177,
   "gasMetrics": {
-    "deployContract": 2977355,
-    "verifyAgeZkp": 77249,
-    "acceptTermsAndSign": 146726,
-    "createMatch": 165660,
-    "joinMatch": 79253,
-    "commitMoveP1": 56968,
-    "commitMoveP2": 67273,
-    "revealMoveP1": 39469,
-    "revealMoveP2AndSbt": 230872,
-    "fulfillVrfTieBreak": 234893,
-    "createProposal": 228667,
-    "voteDao": 74778,
-    "executeDao": 69310
+    "deployContract": 3136556,
+    "verifyAgeZkp": 97628,
+    "acceptTermsAndSign": 146786,
+    "createMatch": 165746,
+    "joinMatch": 79384,
+    "commitMoveP1": 57056,
+    "commitMoveP2": 64560,
+    "revealMoveP1": 39545,
+    "revealMoveP2AndSbt": 233886,
+    "fulfillVrfTieBreak": 235732,
+    "createProposal": 228799,
+    "voteDao": 74844,
+    "executeDao": 69406
   },
   "results": [
     {
@@ -28,7 +30,7 @@
     {
       "name": "Oraculo ZKP de mayoria de edad",
       "status": "PASS",
-      "detail": "Rechaza firma falsa y acepta atestacion booleana sin PII"
+      "detail": "Rechaza firma falsa, bloquea Sybil (NullifierAlreadyUsed) y opera sin PII"
     },
     {
       "name": "Firma digital ECDSA para iniciar",
@@ -38,12 +40,12 @@
     {
       "name": "Flujo Commit-Reveal y SBT Bronce",
       "status": "PASS",
-      "detail": "Ganador J1 (0x7eb39f...), Gas Create=165660, Gas Reveal2=230872"
+      "detail": "Ganador J1 (0x709979...), Gas Create=165746, Gas Reveal2=233886"
     },
     {
-      "name": "Restriccion Soulbound (ERC-721 no transferible)",
+      "name": "Restriccion Soulbound (ERC-721 / ERC-5192)",
       "status": "PASS",
-      "detail": "transferFrom y approve bloqueados on-chain"
+      "detail": "locked(1)=true; transferFrom y approve revertidos on-chain"
     },
     {
       "name": "Oraculo VRF para desempate",
@@ -53,12 +55,12 @@
     {
       "name": "Oraculo referencial ETH/CLP",
       "status": "PASS",
-      "detail": "120k gas @ 1 gwei = $372 CLP referencial"
+      "detail": "Anti-replay nonce OK; 120k gas @ 1 gwei = $372 CLP"
     },
     {
       "name": "Proteccion Timeout anti-abandono",
       "status": "PASS",
-      "detail": "Victoria reclamada tras expirar deadline sin commit rival"
+      "detail": "Victoria Commit reclamada y lobby expirado cancelado limpiamente"
     },
     {
       "name": "Gobernanza DAO-lite parametrica",

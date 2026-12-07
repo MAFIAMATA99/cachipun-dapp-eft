@@ -268,9 +268,10 @@ def build_report():
 
     meta_rows = [
         ["Asignatura", "FUNDAMENTOS DE BLOCKCHAIN_002D (Sigla: BCY0010)"],
-        ["Evaluación", "Evaluación Final Transversal (EFT) — Encargo con Presentación (Ponderación: 40%)"],
-        ["Estudiantes", "Cristóbal Meriño, Maiquel Puma"],
+        ["Evaluación", "Evaluación Final Transversal (EFT) — 40% asignatura (Encargo Grupal 20% + Defensa Individual 80%)"],
+        ["Estudiantes (Equipo máx. 3)", "Cristóbal Meriño, Maiquel Puma"],
         ["Docente", "Gonzalo García"],
+        ["Planificación TAITE9", "Instrucciones Semana 15 · Desarrollo 2 semanas · Entrega y Defensa (5 min) Semanas 17–18"],
         ["Fecha de Entrega", "Jueves 10 de diciembre de 2026"],
         ["Institución", "Duoc UC — Escuela de Informática y Telecomunicaciones"],
         ["Enlace GitHub (Código)", "https://github.com/MAFIAMATA99/cachipun-dapp-eft"],
@@ -310,6 +311,7 @@ def build_report():
     )
     word_count = len(resumen_text.split())
     print(f"Conteo exacto de palabras del Resumen Ejecutivo: {word_count}")
+    assert word_count == 200, f"El resumen debe tener 200 palabras (tiene {word_count})"
     add_body(doc, resumen_text)
 
     # =========================================================================
@@ -386,6 +388,16 @@ def build_report():
     add_heading(doc, "1.4 Desarrollo", level=1)
     add_heading(doc, "A. Análisis de las Tecnologías con Documentación Técnica Ad Hoc", level=2)
 
+    total_cycle_gas = test_data.get(
+        "totalCycleGas",
+        gm["createMatch"] + gm["joinMatch"] + gm["commitMoveP1"] + gm["commitMoveP2"] + gm["revealMoveP1"] + gm["revealMoveP2AndSbt"],
+    )
+    bytecode_size = test_data.get("bytecodeSize", 14625)
+    eth_clp_ref = 2_850_000
+    l1_cycle_clp = round((total_cycle_gas * 12e9 * eth_clp_ref) / 1e18)
+    l2_cycle_clp = max(1, round((total_cycle_gas * 0.05e9 * eth_clp_ref) / 1e18))
+    fmt = lambda n: f"{n:,}".replace(",", ".")
+
     add_body(
         doc,
         "Para fundamentar la elección arquitectónica, la Tabla 1 contrasta las plataformas distribuidas y tradicionales evaluadas en función de "
@@ -393,7 +405,7 @@ def build_report():
     )
     tech_headers = ["Tecnología / Plataforma", "Modelo de Datos y Consenso", "Ventajas Clave", "Desventajas para Cachipún", "Decisión"]
     tech_rows = [
-        ["Ethereum L1 + Capa 2 (Arbitrum/Optimism)", "Account-Based / State Trie + PoS (Gasper)", "Estándar Solidity/EVM, soporte nativo MetaMask/EIP-1193, L2 económico (~$91 CLP/partida).", "Tarifa alta en L1 bajo congestión (~$21.773 CLP/partida).", "SELECCIONADA (L2 + Testnet Sepolia)"],
+        ["Ethereum L1 + Capa 2 (Arbitrum/Optimism)", "Account-Based / State Trie + PoS (Gasper)", f"Estándar Solidity/EVM, soporte nativo MetaMask/EIP-1193, L2 económico (~${fmt(l2_cycle_clp)} CLP/partida).", f"Tarifa alta en L1 bajo congestión (~${fmt(l1_cycle_clp)} CLP/partida).", "SELECCIONADA (L2 + Testnet Sepolia)"],
         ["Bitcoin Network", "UTXO + Proof of Work (SHA-256)", "Máxima inmutabilidad histórica y seguridad monetaria.", "Sin soporte nativo para máquinas de estado complejas ni ERC-721; alto consumo PoW.", "Descartada"],
         ["Solana", "Account Model + PoH / Tower BFT", "Alta velocidad (TPS) y bajas comisiones.", "Menor compatibilidad directa con ecosistema EVM/Solidity y herramientas de auditoría vistas en cátedra.", "Descartada"],
         ["Hyperledger Fabric", "Canal privado + Raft / Ordering Service", "Control de acceso empresarial y privacidad nativa por canal.", "Permisionada (centralizada en consorcio); no ofrece confianza pública verificable sin intermediarios.", "Descartada"],
@@ -491,9 +503,9 @@ def build_report():
     add_heading(doc, "C. Evaluación de la Implementación, Pruebas EVM y Marco Normativo-Ético", level=2)
     add_body(
         doc,
-        "Para validar objetivamente el contrato inteligente (IE7), se ejecutó una suite automatizada de nueve pruebas unitarias e integrales sobre una máquina virtual "
+        f"Para validar objetivamente el contrato inteligente (IE7), se ejecutó una suite automatizada de {test_data['totalTests']} pruebas unitarias e integrales sobre una máquina virtual "
         "Ethereum real en memoria (@nomicfoundation/edr, hardfork Cancun) tras compilar CachipunArena.sol con solc 0.8.39 (optimizador habilitado, 200 runs, tamaño "
-        "de bytecode de 13.476 bytes). Asimismo, se ejecutó una prueba end-to-end completa sobre la interfaz web registrando cero errores de consola JavaScript."
+        f"de bytecode de {fmt(bytecode_size)} bytes). Asimismo, se ejecutó una prueba end-to-end completa sobre la interfaz web en Modo Sandbox y Nodo Local EDR registrando cero errores de consola JavaScript."
     )
 
     test_rows = []
@@ -501,16 +513,14 @@ def build_report():
         test_rows.append([str(idx), res["name"], res["status"], res["detail"]])
     add_styled_table(doc, ["#", "Escenario Verificado en EVM Cancun", "Resultado", "Evidencia Observada"], test_rows, col_widths=[0.4, 2.0, 0.75, 3.55])
 
-    total_cycle_gas = gm["createMatch"] + gm["joinMatch"] + gm["commitMoveP1"] + gm["commitMoveP2"] + gm["revealMoveP1"] + gm["revealMoveP2AndSbt"]
-    fmt = lambda n: f"{n:,}".replace(",", ".")
     add_body(
         doc,
         f"La medición empírica de consumo de gas (Figura 6) revela que un ciclo completo de partida (creación, unión, dos commits y dos reveals con acuñación de SBT) "
         f"consume exactamente {fmt(total_cycle_gas)} unidades de gas ({fmt(gm['createMatch'])} crear + {fmt(gm['joinMatch'])} unirse + "
         f"{fmt(gm['commitMoveP1'])} commit P1 + {fmt(gm['commitMoveP2'])} commit P2 + {fmt(gm['revealMoveP1'])} reveal P1 + {fmt(gm['revealMoveP2AndSbt'])} reveal P2 y SBT). "
-        "Aplicando el oráculo referencial ETH/CLP ($2.850.000 CLP/ETH), dicho ciclo "
-        "en Ethereum L1 (12 gwei) costaría ~$21.773 CLP, tornando inviable el uso recreativo masivo; en contraste, sobre Capa 2 Arbitrum/Optimism (0,05 gwei) el costo "
-        "desciende a ~$91 CLP (>99,5% de ahorro), validando la sostenibilidad económica y tecnológica exigida por los indicadores IE8 e IE10."
+        f"Aplicando el oráculo referencial ETH/CLP (${fmt(eth_clp_ref)} CLP/ETH), dicho ciclo "
+        f"en Ethereum L1 (12 gwei) costaría ~${fmt(l1_cycle_clp)} CLP, tornando inviable el uso recreativo masivo; en contraste, sobre Capa 2 Arbitrum/Optimism (0,05 gwei) el costo "
+        f"desciende a ~${fmt(l2_cycle_clp)} CLP (>99,5% de ahorro), validando la sostenibilidad económica y tecnológica exigida por los indicadores IE8 e IE10."
     )
     add_figure(doc, "fig3_costos_gas_l1_vs_l2.png", "Figura 6. Medición real de gas en EVM Cancun y comparativa de costo CLP en Ethereum L1 vs. Capa 2.", width_in=6.35)
     add_figure(doc, "dapp_tab4_bloques_merkle.png", "Figura 7. Explorador de bloques encadenados con raíces Merkle Keccak-256 y exportación de auditoría CSV/JSON.", width_in=5.8)
@@ -582,6 +592,7 @@ def build_report():
         "Buterin, V. (2014). Ethereum: A next-generation smart contract and decentralized application platform [Whitepaper]. Ethereum Foundation. https://ethereum.org/en/whitepaper/",
         "Corte Suprema de Justicia de Chile. (2023, 12 de septiembre). Sentencia causa Rol N° 190.871-2023 [Polla Chilena de Beneficencia S.A. con Proveedores de Internet]. Poder Judicial de Chile.",
         "Ethereum Foundation. (2026). Solidity documentation (v0.8.x) & EIP-191 Signed Data Standard. https://docs.soliditylang.org/",
+        "Google. (2026). Gemini [Modelo de lenguaje de gran tamaño utilizado como apoyo técnico en sintaxis y estructuración bajo supervisión humana]. https://gemini.google.com/",
         "Grupo de Acción Financiera Internacional. (2021). Updated guidance for a risk-based approach: Virtual assets and virtual asset service providers (VASPs). FATF/GAFI. https://www.fatf-gafi.org/",
         "Nakamoto, S. (2008). Bitcoin: A peer-to-peer electronic cash system. https://bitcoin.org/bitcoin.pdf",
         "Normas APA. (2020). Guía Normas APA 7ª edición. https://normas-apa.org/wp-content/uploads/Guia-Normas-APA-7ma-edicion.pdf",
@@ -622,16 +633,28 @@ def build_report():
 
 
 def export_pdf():
-    import win32com.client
-    word = win32com.client.Dispatch("Word.Application")
-    word.Visible = False
     try:
-        doc = word.Documents.Open(os.path.abspath(OUT_DOCX))
-        doc.ExportAsFixedFormat(os.path.abspath(OUT_PDF), 17)  # 17 = wdExportFormatPDF
-        doc.Close(False)
-        print(f"PDF exportado en: {OUT_PDF}")
-    finally:
-        word.Quit()
+        import win32com.client
+        word = win32com.client.Dispatch("Word.Application")
+        word.Visible = False
+        try:
+            doc = word.Documents.Open(os.path.abspath(OUT_DOCX))
+            doc.ExportAsFixedFormat(os.path.abspath(OUT_PDF), 17)
+            doc.Close(False)
+            print(f"PDF exportado en: {OUT_PDF}")
+        finally:
+            word.Quit()
+    except ImportError:
+        import subprocess
+        ps_cmd = (
+            "$w = New-Object -ComObject Word.Application; "
+            "$w.Visible = $false; "
+            f"$d = $w.Documents.Open('{os.path.abspath(OUT_DOCX)}'); "
+            f"$d.ExportAsFixedFormat('{os.path.abspath(OUT_PDF)}', 17); "
+            "$d.Close($false); $w.Quit()"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True)
+        print(f"PDF exportado vía Word COM PowerShell en: {OUT_PDF}")
 
 
 if __name__ == "__main__":

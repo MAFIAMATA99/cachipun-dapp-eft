@@ -9,13 +9,13 @@ Aplicación descentralizada (**DApp**) desarrollada para la asignatura **Fundame
 - **Licencia:** MIT
 
 ## Características Técnicas y Cumplimiento Normativo
-1. **Contrato Inteligente (`contracts/CachipunArena.sol`) — Solidity `^0.8.24`:**
+1. **Contrato Inteligente (`contracts/CachipunArena.sol`) — Solidity `^0.8.24` (`solc 0.8.39`):**
    - **Participantes y Firma Digital para Iniciar:** Validación ECDSA (`ecrecover`) sobre el digest de Términos y Condiciones (`TERMS_HASH`), compatible con Firma Electrónica Simple (Ley N° 19.799).
-   - **Esquema Commit-Reveal (Keccak-256 + Salt):** Impide el *front-running* en la mempool pública durante el envío de jugadas.
-   - **Oráculo ZKP de Mayoría de Edad (+18):** Atestación booleana firmada off-chain sin almacenamiento de datos personales on-chain (Privacidad por Diseño — Ley N° 21.719).
-   - **Oráculo Chainlink VRF (Simulado/Integrable):** Desempate aleatorio verificable criptográficamente en modo torneo.
-   - **Oráculo Referencial ETH/CLP:** Estimación transparente del costo de gas (L1 vs. Capa 2 Arbitrum/Optimism) sin apuestas monetarias reales (Ley N° 19.995 y Código Penal arts. 275–279).
-   - **Soulbound Tokens (SBT ERC-721):** Medallas intransferibles (Bronce, Plata, Oro) con bloqueo estricto de `transferFrom` y `approve` (`SoulboundNonTransferable()`).
+   - **Esquema Commit-Reveal (Keccak-256 + Salt):** Impide el *front-running* en la mempool pública durante el envío de jugadas y protege contra abandono con `claimTimeoutWin()`.
+   - **Oráculo ZKP de Mayoría de Edad (+18):** Atestación booleana firmada off-chain con unicidad global de `zkpNullifier` (anti-Sybil) y cero datos personales on-chain (Privacidad por Diseño — Ley N° 21.719).
+   - **Oráculo Chainlink VRF (Simulado/Integrable):** Desempate aleatorio verificable criptográficamente en modo torneo (con fallback automático por timeout).
+   - **Oráculo Referencial ETH/CLP:** Estimación transparente del costo de gas (L1 vs. Capa 2 Arbitrum/Optimism) con `priceFeedNonce` anti-replay y sin apuestas monetarias reales (Ley N° 19.995 y Código Penal arts. 275–279).
+   - **Soulbound Tokens (SBT ERC-721 / ERC-5192):** Medallas intransferibles (Bronce, Plata, Oro) con `locked(tokenId) == true` y bloqueo estricto de `transferFrom` y `approve` (`SoulboundNonTransferable()`).
    - **Gobernanza DAO-Lite Paramétrica:** Votación anti-doble-voto acotada a parámetros operativos (timeouts y puntajes) sin custodia financiera (mitigación Art. 2055 Código Civil).
 
 ## Estructura del Repositorio
@@ -27,7 +27,7 @@ cachipun-dapp-eft/
 │   ├── index.html
 │   ├── css/styles.css
 │   └── js/
-│       ├── app.js
+│       ├── app.js                # Lógica Web3 (Sandbox ECDSA, Nodo Local EDR y MetaMask)
 │       ├── contract-artifact.js  # ABI + Bytecode compilado con solc 0.8.39
 │       └── ethers.umd.min.js
 ├── scripts/
@@ -35,8 +35,8 @@ cachipun-dapp-eft/
 │   ├── local-node.js             # Nodo EVM local (EDR Cancun) + deploy automático
 │   └── serve-dapp.js             # Servidor HTTP estático para pruebas locales
 ├── test/
-│   └── CachipunArena.test.js     # Suite de 9 pruebas EVM reales (9/9 PASS)
-├── entregables/                  # Informe EFT (DOCX/PDF), PPTX NABC y Guion de Defensa
+│   └── CachipunArena.test.js     # Suite de 9 pruebas EVM reales (9/9 PASS, gas reproducible)
+├── entregables/                  # Informe EFT (DOCX/PDF), PPTX/PDF NABC y Guion de Defensa
 └── package.json
 ```
 

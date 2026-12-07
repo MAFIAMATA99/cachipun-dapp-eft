@@ -110,13 +110,37 @@ async function main() {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", async () => {
+      async function handleSingleRpc(item) {
+        const result = await edrProvider.handleRequest(JSON.stringify(item));
+        const out = typeof result.data === "string" ? JSON.parse(result.data) : { ...result.data };
+        if (item.method === "eth_estimateGas" && typeof out.result === "string") {
+          const est = BigInt(out.result);
+          out.result = "0x" + ((est * 120n) / 100n).toString(16);
+        }
+        return {
+          jsonrpc: out.jsonrpc || "2.0",
+          id: out.id !== undefined ? out.id : item.id ?? null,
+          ...(out.error ? { error: out.error } : { result: out.result }),
+        };
+      }
+
       try {
-        const result = await edrProvider.handleRequest(body);
+        const parsed = JSON.parse(body);
+        if (Array.isArray(parsed)) {
+          const batchResponses = [];
+          for (const item of parsed) {
+            batchResponses.push(await handleSingleRpc(item));
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(batchResponses));
+          return;
+        }
+        const single = await handleSingleRpc(parsed);
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(typeof result.data === "string" ? result.data : JSON.stringify(result.data));
+        res.end(JSON.stringify(single));
       } catch (err) {
         res.writeHead(500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: { code: -32603, message: err.message } }));
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32603, message: err.message } }));
       }
     });
   });

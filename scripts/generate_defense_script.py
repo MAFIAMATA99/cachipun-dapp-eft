@@ -1,13 +1,16 @@
+import json
 import os
+import subprocess
 import docx
 from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+BUILD_REPORT = os.path.join(ROOT, "build", "test-report.json")
 OUT_DOCX = os.path.join(ROOT, "entregables", "Guion_Defensa_NABC_EFT.docx")
+OUT_PDF = os.path.join(ROOT, "entregables", "Guion_Defensa_NABC_EFT.pdf")
 
 NAVY = RGBColor(15, 23, 42)
 BLUE = RGBColor(29, 78, 216)
@@ -49,7 +52,44 @@ def add_block(doc, speaker_header, text, color=NAVY):
     rb.font.color.rgb = RGBColor(30, 41, 59)
 
 
+def export_pdf():
+    try:
+        import win32com.client
+        word = win32com.client.Dispatch("Word.Application")
+        word.Visible = False
+        try:
+            doc = word.Documents.Open(os.path.abspath(OUT_DOCX))
+            doc.ExportAsFixedFormat(os.path.abspath(OUT_PDF), 17)
+            doc.Close(False)
+            print("PDF de defensa guardado en:", OUT_PDF)
+        finally:
+            word.Quit()
+    except ImportError:
+        ps_cmd = (
+            "$w = New-Object -ComObject Word.Application; "
+            "$w.Visible = $false; "
+            f"$d = $w.Documents.Open('{os.path.abspath(OUT_DOCX)}'); "
+            f"$d.ExportAsFixedFormat('{os.path.abspath(OUT_PDF)}', 17); "
+            "$d.Close($false); $w.Quit()"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True)
+        print("PDF de defensa exportado vía Word COM PowerShell en:", OUT_PDF)
+
+
 def main():
+    with open(BUILD_REPORT, "r", encoding="utf-8") as f:
+        test_data = json.load(f)
+    gm = test_data["gasMetrics"]
+    total_gas = test_data.get(
+        "totalCycleGas",
+        gm["createMatch"] + gm["joinMatch"] + gm["commitMoveP1"] + gm["commitMoveP2"] + gm["revealMoveP1"] + gm["revealMoveP2AndSbt"],
+    )
+    bytecode_size = test_data.get("bytecodeSize", 14625)
+    eth_clp_ref = 2_850_000
+    l1_clp = round((total_gas * 12e9 * eth_clp_ref) / 1e18)
+    l2_clp = max(1, round((total_gas * 0.05e9 * eth_clp_ref) / 1e18))
+    fmt = lambda n: f"{n:,}".replace(",", ".")
+
     doc = docx.Document()
     sec = doc.sections[0]
     sec.top_margin = Inches(0.65)
@@ -64,7 +104,10 @@ def main():
     rt.font.size = Pt(15)
     rt.bold = True
     rt.font.color.rgb = NAVY
-    rs = p_title.add_run("BCY0010 Fundamentos de Blockchain | Evaluación Final Transversal (80% Defensa Individual)\nEstudiantes: Cristóbal Meriño y Maiquel Puma | Docente: Gonzalo García")
+    rs = p_title.add_run(
+        "BCY0010 Fundamentos de Blockchain | EFT (40% asignatura: Encargo Grupal 20% + Defensa Individual 80%)\n"
+        "Equipo (máx. 3): Cristóbal Meriño y Maiquel Puma | Docente: Gonzalo García | TAITE9 (Semanas 15–18)"
+    )
     rs.font.name = "Calibri"
     rs.font.size = Pt(10)
     rs.font.color.rgb = SLATE
@@ -83,10 +126,10 @@ def main():
     add_block(
         doc,
         "MAIQUEL PUMA — BLOQUE 2: BENEFITS + COMPETITION + NORMATIVA + CIERRE (2 min 20 seg)",
-        "• Diapositiva 5 — B · Benefits I / Resultados, Gas y Bloques Merkle (0:45): \"Gracias Cristóbal. Compilamos CachipunArena.sol con solc 0.8.39 generando 13.476 bytes de bytecode sin errores, aprobamos 9 de 9 pruebas automatizadas en EVM Cancun y validamos la interfaz web con cero errores de consola. Cada transacción queda sellada en bloques encadenados por parentHash con raíces Merkle Patricia Trie —a diferencia del modelo UTXO de Bitcoin, usamos el modelo basado en cuentas de Ethereum para persistir partidas y SBTs. Medimos que un ciclo completo consume 636.659 unidades de gas: en Ethereum L1 costaría cerca de 21.773 pesos chilenos, inviable para un juego casual, pero en Capa 2 baja a ~91 pesos, un ahorro superior al 99,5%.\"\n\n"
-        "• Diapositiva 6 — B · Benefits II / Ventajas Blockchain, Oráculos y SBTs (0:40): \"Frente a sistemas tradicionales, blockchain elimina el intermediario de custodia —que suele cobrar entre 5% y 15% de rake— y garantiza reglas deterministas auditables bajo licencia MIT. Integramos tres oráculos: ZKP de identidad (+18), Chainlink VRF para desempates y feed ETH/CLP referencial de gas; además de tokens SBT Bronce/Plata/Oro y una DAO-lite acotada únicamente a timeouts y puntajes, sin tesorería común para evitar configurar una sociedad de hecho del artículo 2055 del Código Civil.\"\n\n"
+        f"• Diapositiva 5 — B · Benefits I / Resultados, Gas y Bloques Merkle (0:45): \"Gracias Cristóbal. Compilamos CachipunArena.sol con solc 0.8.39 generando {fmt(bytecode_size)} bytes de bytecode sin errores, aprobamos {test_data['passed']} de {test_data['totalTests']} pruebas automatizadas en EVM Cancun y validamos la interfaz web con cero errores de consola. Cada transacción queda sellada en bloques encadenados por parentHash con raíces Merkle Patricia Trie —a diferencia del modelo UTXO de Bitcoin, usamos el modelo basado en cuentas de Ethereum para persistir partidas y SBTs. Medimos que un ciclo completo consume {fmt(total_gas)} unidades de gas: en Ethereum L1 costaría cerca de {fmt(l1_clp)} pesos chilenos, inviable para un juego casual, pero en Capa 2 baja a ~{fmt(l2_clp)} pesos, un ahorro superior al 99,5%.\"\n\n"
+        "• Diapositiva 6 — B · Benefits II / Ventajas Blockchain, Oráculos y SBTs (0:40): \"Frente a sistemas tradicionales, blockchain elimina el intermediario de custodia —que suele cobrar entre 5% y 15% de rake— y garantiza reglas deterministas auditables bajo licencia MIT. Integramos tres oráculos: ZKP de identidad (+18 con protección anti-Sybil), Chainlink VRF para desempates y feed ETH/CLP referencial de gas con nonce anti-replay; además de tokens SBT ERC-721/ERC-5192 Bronce/Plata/Oro y una DAO-lite acotada únicamente a timeouts y puntajes, sin tesorería común para evitar configurar una sociedad de hecho del artículo 2055 del Código Civil.\"\n\n"
         "• Diapositiva 7 — C · Competition & Marco Normativo-Ético (0:45): \"Frente a plataformas Web2 opacas y DApps offshore ilegales, Cachipún Arena cumple activamente dos leyes críticas actuales: primero, la Ley N° 21.719 de Protección de Datos Personales, entendiendo la wallet como dato seudónimo y aplicando privacidad por diseño off-chain vía ZKP para respetar los derechos ARCO+; segundo, la Ley N° 21.663 Marco de Ciberseguridad e Infraestructura Crítica y la Ley N° 21.459 de Delitos Informáticos, aplicando estándares de resiliencia, firmas anti-replay en oráculos y exportación auditable CSV/JSON, además de prevenir ludopatía y acceso de menores.\"\n\n"
-        "• Diapositiva 8 — Cierre (0:10): \"En síntesis, entregamos un contrato probado, una DApp funcional desplegable en GitHub Pages y una arquitectura lícita lista para escalar a Fase 2 SpA y eventual Fase 3 bajo el Boletín 14838-03. Muchas gracias y quedamos atentos a sus preguntas.\"",
+        "• Diapositiva 8 — Cierre (0:10): \"En síntesis, entregamos un contrato probado, una DApp funcional desplegada en GitHub Pages y una arquitectura lícita lista para escalar a Fase 2 SpA y eventual Fase 3 bajo el Boletín 14838-03. Muchas gracias y quedamos atentos a sus preguntas.\"",
         color=GREEN,
     )
 
@@ -113,23 +156,23 @@ def main():
     add_heading(doc, "3. Banco de Preguntas Individuales del Docente (EA1, EA2 y EA3)", level=1)
     qas = [
         ("EA1 — ¿Cómo resuelve su proyecto el problema del doble gasto y la pérdida de confianza digital?",
-         "En un sistema sin consenso, alguien podría reutilizar el mismo recurso, voto o jugada dos veces. En Ethereum cada cuenta posee un nonce secuencial estricto y cada transición de estado es validada por los nodos P2P antes de incluirse en el bloque; en CachipunArena además bloqueamos dobles commits, dobles reveals y dobles votos DAO mediante mappings de estado on-chain, eliminando la confianza ciega en un servidor central."),
+         "En un sistema sin consenso, alguien podría reutilizar el mismo recurso, voto o jugada dos veces. En Ethereum cada cuenta posee un nonce secuencial estricto y cada transición de estado es validada por los nodos P2P antes de incluirse en el bloque; en CachipunArena además bloqueamos dobles commits, dobles reveals, reutilización de nullifier ZKP entre billeteras y dobles votos DAO mediante mappings de estado on-chain, eliminando la confianza ciega en un servidor central."),
         ("EA1 — Explique el rol exacto de la criptografía asimétrica vs. las funciones hash en Cachipún.",
          "Usamos criptografía asimétrica ECDSA (secp256k1) en las billeteras para firmar transacciones y aceptar Términos y Condiciones (verificado con ecrecover() on-chain, logrando no repudio y autenticidad). En cambio, usamos la función hash unidireccional Keccak-256 en Commit-Reveal por su resistencia a preimagen y colisiones: oculta la jugada en la mempool sin necesidad de cifrarla con llave compartida."),
         ("EA1 — ¿Qué diferencia el modelo UTXO de Bitcoin del modelo usado en su contrato y cómo intervienen los árboles de Merkle?",
          "Bitcoin usa UTXO (salidas de transacciones no gastadas), óptimo para transferencias monetarias simples, pero limitado para guardar estado complejo de partidas, perfiles y SBTs. Ethereum usa el modelo basado en cuentas (Account-Based) y persiste todo en Merkle Patricia Tries: cada bloque sella Transactions Root, State Root y Receipts Root, de modo que alterar cualquier partida histórica rompe la raíz Merkle y es rechazado por la red."),
         ("EA1 — ¿Por qué eligieron una red P2P Proof-of-Stake (y Capa 2) en vez de un servidor central o Proof-of-Work?",
-         "La red P2P elimina puntos únicos de falla y censura; el consenso PoS de Ethereum redujo el consumo energético en 99,95% tras The Merge (sostenibilidad), y ejecutar sobre Capa 2 Rollup (Arbitrum/Optimism) hereda la seguridad criptográfica de L1 bajando el costo por partida de ~$21.773 CLP a ~$91 CLP."),
+         f"La red P2P elimina puntos únicos de falla y censura; el consenso PoS de Ethereum redujo el consumo energético en 99,95% tras The Merge (sostenibilidad), y ejecutar sobre Capa 2 Rollup (Arbitrum/Optimism) hereda la seguridad criptográfica de L1 bajando el costo por partida de ~${fmt(l1_clp)} CLP a ~${fmt(l2_clp)} CLP."),
         ("EA2 — ¿Cómo protege el esquema Commit-Reveal contra un ataque de front-running en la mempool?",
          "En Ethereum las transacciones pendientes son visibles públicamente en la mempool antes de minarse. Si un jugador enviara 'Piedra' en texto plano, un bot o el rival podría leerla y enviar 'Papel' con mayor gas fee para ganar. Con Commit-Reveal, en la fase 1 solo viaja Keccak256(jugada, salt_256bits, dirección), imposible de invertir sin el salt secreto."),
         ("EA2 — ¿Qué pasa si un jugador hace commit, ve que perderá al revelar el rival, y decide no revelar nunca?",
-         "Implementamos una salvaguarda anti-griefing (claimTimeoutWin): tanto en fase Commit como en fase Reveal corre una fecha límite (revealTimeoutSeconds = 300s por defecto, ajustable por DAO). Si vence sin que el rival revele, el jugador honesto reclama la victoria automática."),
+         "Implementamos una salvaguarda anti-griefing (claimTimeoutWin): tanto en fase Commit como en fase Reveal corre una fecha límite (revealTimeoutSeconds = 300s por defecto, ajustable por DAO). Si vence sin que el rival revele, el jugador honesto reclama la victoria automática; también permite cancelar lobbies sin oponente o desempatar si el oráculo VRF expira."),
         ("EA2 — ¿Por qué el token de logro es un Soulbound Token (SBT) y cómo evitaron riesgos legales en la DAO?",
-         "Un ERC-20 o NFT transferible adquiriría precio en mercados secundarios y transformaría el juego en apuesta lucrativa prohibida por la Ley 19.995. Por eso sobrescribimos transferFrom(), safeTransferFrom() y approve() para revertir siempre con SoulboundNonTransferable(). Además, nuestra DAO-Lite sólo vota parámetros técnicos (timeouts y puntos) sin manejar fondos ni tesorería común, evitando configurar una Sociedad de Hecho (art. 2055 Código Civil) con responsabilidad solidaria."),
+         "Un ERC-20 o NFT transferible adquiriría precio en mercados secundarios y transformaría el juego en apuesta lucrativa prohibida por la Ley 19.995. Por eso sobrescribimos transferFrom(), safeTransferFrom() y approve() para revertir siempre con SoulboundNonTransferable() e implementamos ERC-5192 locked(). Además, nuestra DAO-Lite sólo vota parámetros técnicos (timeouts y puntos) sin manejar fondos ni tesorería común, evitando configurar una Sociedad de Hecho (art. 2055 Código Civil) con responsabilidad solidaria."),
         ("EA2 — ¿Qué es la firma digital que exige su DApp para iniciar y qué valor jurídico tiene en Chile?",
          "El participante firma con su llave privada ECDSA el digest único (getTermsAgreementDigest) que incluye el hash de Términos y Condiciones, chainId y dirección del contrato. Jurídicamente corresponde a Firma Electrónica Simple según la Ley N° 19.799 (art. 2° letra f), válida probatoriamente como instrumento privado, aunque no reemplaza la Firma Electrónica Avanzada para verificar identidad civil fehaciente."),
         ("EA3 — ¿Qué es el 'Problema del Oráculo' y cómo lo mitigan en Cachipún Arena?",
-         "Según el BIS Bulletin N° 76, un contrato es determinista dentro de la blockchain, pero si depende de datos externos hereda su confiabilidad ('Garbage In, Garbage Out'). Lo mitigamos exigiendo firmas ECDSA criptográficas atadas a chainId + dirección del contrato en los tres oráculos (ZKP, VRF y ETH/CLP), sin depender de oráculos para transferir dinero real."),
+         "Según el BIS Bulletin N° 76, un contrato es determinista dentro de la blockchain, pero si depende de datos externos hereda su confiabilidad ('Garbage In, Garbage Out'). Lo mitigamos exigiendo firmas ECDSA criptográficas atadas a chainId + dirección del contrato (más priceFeedNonce anti-replay en ETH/CLP y nullifiers únicos en ZKP) sin depender de oráculos para transferir dinero real."),
         ("EA3 — ¿Cómo cumple la DApp con la Ley N° 21.719 de Protección de Datos Personales si la blockchain es inmutable?",
          "En blockchain pública una dirección wallet asociada a logs o exchanges es un dato personal seudónimo, y la inmutabilidad impide ejercer el derecho de supresión (ARCO+), exponiendo a multas de hasta 20.000 UTM. Por ello aplicamos Privacidad por Diseño: nunca guardamos RUT, nombre ni hashes directos de identidad en la cadena; el oráculo ZKP valida la mayoría de edad off-chain y solo entrega un nullifier anónimo y un booleano."),
         ("EA3 — ¿Cómo se inserta su aplicación respecto a la Ley Marco de Ciberseguridad (Ley N° 21.663) e Infraestructura Crítica?",
@@ -142,6 +185,7 @@ def main():
 
     doc.save(OUT_DOCX)
     print("Guion de defensa guardado en:", OUT_DOCX)
+    export_pdf()
 
 
 if __name__ == "__main__":
