@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cachipún Arena DApp — Compliance Blockchain (BCY0010)</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">C⚡</div>
+      <div class="brand-title">
+        <h1>Cachipún Arena DApp <span class="pill pill-green">Fase 1 · No Monetario</span></h1>
+        <p>Contrato Inteligente Commit-Reveal + ZKP + VRF + SBT + DAO-Lite | Duoc UC BCY0010</p>
+      </div>
+    </div>
+    <div class="network-controls">
+      <select id="modeSelect" style="width:auto;margin:0;padding:6px 10px;">
+        <option value="sandbox">Modo Sandbox EVM + ECDSA Real (Demo Offline)</option>
+        <option value="metamask">Modo Web3 Real (MetaMask EIP-1193 / Sepolia)</option>
+        <option value="localrpc">Modo Nodo Local EDR (http://127.0.0.1:8545)</option>
+      </select>
+      <button id="btnConnectMode" class="btn btn-primary">Conectar / Sincronizar</button>
+      <span id="networkBadge" class="pill pill-cyan">Red: Sandbox Secp256k1</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="compliance-banner">
+      <div>
+        <strong>Marco Normativo Activo (EP3 → EFT):</strong>
+        Sin apuestas en ETH real (<strong>Ley N° 19.995 &amp; C. Penal 275-279</strong>) ·
+        Cero datos personales on-chain mediante atestación booleana ZKP (<strong>Ley N° 21.719</strong>) ·
+        Licencia MIT Open Source.
+      </div>
+      <div>
+        <select id="topbarActorSelect" style="width:auto;margin:0;padding:5px 10px;border-color:rgba(245,158,11,0.5);">
+          <option value="player1">Cuenta Activa: Jugador 1</option>
+          <option value="player2">Cuenta Activa: Jugador 2</option>
+        </select>
+        <span class="pill pill-gold" id="activeRolePill" style="display:none;">Cuenta Activa: Jugador 1</span>
+      </div>
+    </section>
+
+    <!-- Estado global del contrato -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Partidas Totales</div>
+        <div class="stat-value" id="statMatches">0</div>
+        <div class="stat-sub">Estado on-chain acumulado</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">SBTs Emitidos (ERC-721)</div>
+        <div class="stat-value" id="statSbts">0</div>
+        <div class="stat-sub">Tokens de logro intransferibles</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Propuestas DAO-Lite</div>
+        <div class="stat-value" id="statProposals">0</div>
+        <div class="stat-sub">Timeout: <span id="statTimeout">300</span>s | Premio: <span id="statPoints">100</span> pts</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Oráculo Ref. ETH/CLP</div>
+        <div class="stat-value" id="statEthClp">$2.850.000</div>
+        <div class="stat-sub">Solo referencia de costo de gas</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Bloque Actual / Merkle</div>
+        <div class="stat-value" id="statBlock">#1</div>
+        <div class="stat-sub mono" id="statMerkleShort">0x0000...0000</div>
+      </div>
+    </section>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="tab-participants">1. Participantes, Términos y Firma Digital</button>
+      <button class="tab-btn" data-tab="tab-arena">2. Arena Commit-Reveal (Funciones &amp; Estado)</button>
+      <button class="tab-btn" data-tab="tab-oracles-dao">3. Oráculos (ZKP, VRF, CLP) &amp; DAO-Lite</button>
+      <button class="tab-btn" data-tab="tab-blocks">4. Bloques, Árbol de Merkle &amp; Auditoría</button>
+      <button class="tab-btn" data-tab="tab-contract">5. Smart Contract Solidity &amp; Pruebas</button>
+    </nav>
+
+    <!-- TAB 1: PARTICIPANTES, TERMINOS Y FIRMA DIGITAL -->
+    <section id="tab-participants" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Gestión de Participantes y Wallets (IE5)</h2>
+            <span class="pill pill-cyan">ECDSA secp256k1</span>
+          </div>
+          <label for="actorSelect">Seleccionar Wallet / Participante Activo</label>
+          <select id="actorSelect">
+            <option value="player1">Jugador 1 (Anfitrión / Retador)</option>
+            <option value="player2">Jugador 2 (Oponente)</option>
+          </select>
+
+          <div class="terms-box">
+            <div><strong>Dirección Pública (Dato Seudónimo - Ley 21.719):</strong></div>
+            <div class="mono" id="activeAddress">-</div>
+            <div style="margin-top:6px;"><strong>Clave Pública Comprimida / Llave de Sesión:</strong></div>
+            <div class="mono" id="activePubKey">-</div>
+            <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:8px;">
+              <span class="pill" id="badgeZkp">ZKP Mayoría de Edad: Pendiente</span>
+              <span class="pill" id="badgeTerms">Firma Términos: Pendiente</span>
+              <span class="pill pill-gold" id="badgePoints">Puntos: 0</span>
+            </div>
+          </div>
+
+          <h3 style="font-size:0.92rem; margin:10px 0 6px;">Paso A — Verificación Off-Chain ZKP (+18 años, sin PII on-chain)</h3>
+          <p style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:10px;">
+            El Oráculo de Identidad verifica off-chain la cédula del participante y envía al contrato únicamente un
+            <code>zkpNullifier</code> y un booleano firmado, evitando almacenar datos personales en la cadena inmutable.
+          </p>
+          <label for="offchainSeed">Identificador Off-Chain Local (nunca se envía a la blockchain)</label>
+          <input id="offchainSeed" type="text" value="doc-identidad-verificado-local-2026" />
+          <div class="btn-row">
+            <button id="btnZkpVerify" class="btn btn-purple">Ejecutar Oráculo ZKP (+18 Off-Chain)</button>
+          </div>
+
+          <div class="sbt-badge" id="sbtCard">
+            <div>
+              <div style="font-weight:700; font-size:0.9rem;">Soulbound Token (SBT ERC-721)</div>
+              <div style="font-size:0.78rem; color:var(--text-secondary);" id="sbtDetail">Sin SBT aún — Gana 1 partida para obtener Bronce</div>
+            </div>
+            <button id="btnTestSbtTransfer" class="btn btn-danger" style="font-size:0.76rem; padding:7px 10px;">Probar Transferencia (Debe Fallar)</button>
+          </div>
+          <div id="sbtTestAlert" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Términos, Condiciones y Firma Digital para Iniciar</h2>
+            <span class="pill pill-gold">Ley 19.799 · Firma Simple</span>
+          </div>
+          <div class="terms-box" id="termsTextDisplay"></div>
+          <div style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:4px;">Hash del Acuerdo (<code>TERMS_HASH = keccak256</code>):</div>
+          <div class="mono" id="termsHashDisplay" style="margin-bottom:10px; color:#7dd3fc;">-</div>
+          <div style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:4px;">Digest Personalizado para Wallet (incluye ChainID + Contrato + Participante):</div>
+          <div class="mono" id="termsDigestDisplay" style="margin-bottom:12px;">-</div>
+
+          <div class="btn-row">
+            <button id="btnSignTerms" class="btn btn-gold">Firmar Digitalmente Términos (ECDSA) para Iniciar</button>
+          </div>
+
+          <div id="signatureProofBox" style="margin-top:12px; display:none;" class="alert alert-ok">
+            <div><strong>Firma Digital Verificada on-chain vía <code>ecrecover</code>:</strong></div>
+            <div class="mono" id="signatureHexDisplay" style="margin-top:4px;"></div>
+            <div class="mono" id="ecrecoverDisplay" style="margin-top:4px;"></div>
+          </div>
+
+          <h3 style="font-size:0.92rem; margin:16px 0 8px;">Tabla de Participantes Registrados</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Participante</th>
+                  <th>ZKP +18</th>
+                  <th>Firma T&amp;C</th>
+                  <th>V / E / D</th>
+                  <th>Puntos</th>
+                  <th>SBT</th>
+                </tr>
+              </thead>
+              <tbody id="participantsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ARENA COMMIT-REVEAL -->
+    <section id="tab-arena" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Operaciones de Partida (Commit-Reveal)</h2>
+            <span class="pill pill-cyan">Keccak-256 + Salt</span>
+          </div>
+
+          <div class="grid-equal" style="gap:10px;">
+            <div>
+              <label for="stakePointsInput">Puntos de Reputación en Disputa (No Monetario)</label>
+              <input id="stakePointsInput" type="number" min="0" max="500" value="50" />
+            </div>
+            <div>
+              <label for="vrfToggle">Desempate Aleatorio VRF (Modo Torneo)</label>
+              <select id="vrfToggle">
+                <option value="true">Activado (Oráculo Chainlink VRF)</option>
+                <option value="false">Desactivado (Empate clásico +25 pts)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-bottom:14px;">
+            <button id="btnCreateMatch" class="btn btn-primary">1. Crear Nueva Partida (Jugador Activo)</button>
+            <button id="btnJoinMatch" class="btn btn-green">2. Unirse a Partida Seleccionada</button>
+          </div>
+
+          <label for="matchSelect">Partida Activa en Inspección</label>
+          <select id="matchSelect"></select>
+
+          <hr style="border-color:var(--border); margin:12px 0;" />
+
+          <h3 style="font-size:0.92rem; margin-bottom:8px;">3. Fase Commit (Sellado Criptográfico Anti Front-Running)</h3>
+          <div class="move-selector">
+            <div class="move-card selected" data-move="1">
+              <span class="move-icon">🪨</span>
+              <strong>Piedra</strong>
+              <div style="font-size:0.74rem; color:var(--text-muted);">Move = 1</div>
+            </div>
+            <div class="move-card" data-move="2">
+              <span class="move-icon">📄</span>
+              <strong>Papel</strong>
+              <div style="font-size:0.74rem; color:var(--text-muted);">Move = 2</div>
+            </div>
+            <div class="move-card" data-move="3">
+              <span class="move-icon">✂️</span>
+              <strong>Tijera</strong>
+              <div style="font-size:0.74rem; color:var(--text-muted);">Move = 3</div>
+            </div>
+          </div>
+
+          <label for="saltInput">Secreto Aleatorio (Salt 256-bit) — Guárdalo localmente hasta el Reveal</label>
+          <div style="display:flex; gap:8px; align-items:flex-start;">
+            <input id="saltInput" type="text" class="mono" style="margin-bottom:8px;" />
+            <button id="btnGenSalt" class="btn btn-outline" style="white-space:nowrap;">Nuevo Salt</button>
+          </div>
+
+          <div class="terms-box">
+            <div style="font-size:0.76rem; color:var(--text-secondary);">Compromiso Calculado: <code>keccak256(abi.encodePacked(move, salt, msg.sender))</code></div>
+            <div class="mono" id="computedCommitHash" style="color:#fcd34d; margin-top:4px;">-</div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btnCommitMove" class="btn btn-gold">Enviar Commit (Hash Sellado)</button>
+            <button id="btnRevealMove" class="btn btn-green">4. Enviar Reveal (Jugada + Salt)</button>
+            <button id="btnVrfTieBreak" class="btn btn-purple">Resolver Empate con VRF</button>
+            <button id="btnSimulateTimeout" class="btn btn-danger">Reclamar Victoria por Timeout</button>
+          </div>
+          <div id="arenaFeedback" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Estado Actual de la Partida (On-Chain)</h2>
+            <span class="pill" id="matchStatusBadge">Sin partidas</span>
+          </div>
+
+          <div class="stepper" id="matchStepper">
+            <span class="step-chip" data-step="0">0. Esperando Oponente</span>
+            <span class="step-chip" data-step="1">1. Committing</span>
+            <span class="step-chip" data-step="2">2. Revealing</span>
+            <span class="step-chip" data-step="3">3. VRF TieBreak</span>
+            <span class="step-chip" data-step="4">4. Resuelta</span>
+          </div>
+
+          <div id="matchStatePanel" class="terms-box">
+            Crea una partida en el panel izquierdo para observar su máquina de estados en tiempo real.
+          </div>
+
+          <h3 style="font-size:0.92rem; margin:12px 0 8px;">Visor de Mempool Pública (Prueba de Privacidad Commit-Reveal)</h3>
+          <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:8px;">
+            Lo que cualquier nodo o atacante observa en la mempool durante la Fase 1: sólo el hash Keccak-256 opaco, imposible de invertir sin el <code>salt</code>.
+          </p>
+          <div id="mempoolView" class="log-box" style="max-height:170px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ORACULOS Y DAO-LITE -->
+    <section id="tab-oracles-dao" class="tab-panel">
+      <div class="grid-equal">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Oráculos y Servicios Complementarios (IE9)</h2>
+            <span class="pill pill-purple">3 Oráculos Activos</span>
+          </div>
+
+          <h3 style="font-size:0.9rem; margin-bottom:6px;">A. Oráculo de Precio Referencial ETH/CLP (Transparencia de Gas)</h3>
+          <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:8px;">
+            No convierte apuestas: estima únicamente el costo computacional de red comparando Ethereum L1 vs. Capa 2 (Arbitrum/Optimism), sustentando la viabilidad económica (IE8).
+          </p>
+          <label for="ethClpInput">Actualizar Tasa Referencial ETH/CLP (Firmada por Oráculo de Precio)</label>
+          <div style="display:flex; gap:8px;">
+            <input id="ethClpInput" type="number" value="2850000" />
+            <button id="btnUpdateEthClp" class="btn btn-primary" style="height:38px; white-space:nowrap;">Actualizar Feed</button>
+          </div>
+          <div id="gasComparisonBox" class="terms-box"></div>
+
+          <h3 style="font-size:0.9rem; margin:12px 0 6px;">B. Oráculo VRF (Chainlink VRF) y Oráculo ZKP</h3>
+          <div class="terms-box">
+            <div><strong>Oráculo ZKP Identidad:</strong> <span class="mono" id="oracleZkpAddr">-</span></div>
+            <div><strong>Oráculo Chainlink VRF:</strong> <span class="mono" id="oracleVrfAddr">-</span></div>
+            <div><strong>Oráculo Precio ETH/CLP:</strong> <span class="mono" id="oraclePriceAddr">-</span></div>
+            <div style="margin-top:6px; font-size:0.78rem; color:var(--text-secondary);">
+              Cada respuesta externa se valida on-chain vía <code>ecrecover</code> y queda atada a <code>chainId</code> + dirección del contrato para evitar ataques de repetición.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Gobernanza DAO-Lite Paramétrica (IE6)</h2>
+            <span class="pill pill-gold">Sin Custodia Financiera</span>
+          </div>
+          <div class="alert alert-info">
+            Mitigación EP3 (Art. 2055 Código Civil): La DAO gobierna exclusivamente parámetros operativos del juego (timeouts y puntajes), nunca fondos monetarios ni tesorería.
+          </div>
+
+          <label for="propDesc">Descripción de Propuesta Operativa</label>
+          <input id="propDesc" type="text" value="Reducir timeout de revelación a 180s y elevar premio a 120 pts" />
+          <div class="grid-equal" style="gap:10px;">
+            <div>
+              <label for="propTimeout">Nuevo Timeout (60–3600 seg)</label>
+              <input id="propTimeout" type="number" value="180" min="60" max="3600" />
+            </div>
+            <div>
+              <label for="propPoints">Nuevos Puntos por Victoria (10–1000)</label>
+              <input id="propPoints" type="number" value="120" min="10" max="1000" />
+            </div>
+          </div>
+          <button id="btnCreateProposal" class="btn btn-gold" style="margin-bottom:14px;">Crear Propuesta DAO</button>
+
+          <h3 style="font-size:0.9rem; margin-bottom:8px;">Propuestas Activas</h3>
+          <div id="proposalsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BLOQUES, MERKLE Y AUDITORIA -->
+    <section id="tab-blocks" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Estructura de Bloques, Árboles de Merkle y Consenso (IE3, IE4)</h2>
+          <div class="btn-row" style="margin:0;">
+            <button id="btnExportCsv" class="btn btn-outline">Exportar Historial CSV (SII / Auditoría)</button>
+            <button id="btnExportJson" class="btn btn-outline">Exportar Auditoría JSON</button>
+          </div>
+        </div>
+        <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:12px;">
+          Cada transacción queda sellada en un bloque enlazado mediante <code>parentHash</code> y un <strong>Merkle Root</strong> calculado por pares Keccak-256. A diferencia del modelo UTXO de Bitcoin (ideal para monedas sin estado complejo), Ethereum utiliza un modelo basado en cuentas y <em>Merkle Patricia Trie</em> que permite persistir la máquina de estados del contrato <code>CachipunArena</code>.
+        </p>
+        <div class="table-wrap" style="margin-bottom:16px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Bloque</th>
+                <th>Parent Hash</th>
+                <th>Merkle Root (Keccak-256)</th>
+                <th>Operación / Tx</th>
+                <th>Gas Usado</th>
+                <th>Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="blocksTableBody"></tbody>
+          </table>
+        </div>
+
+        <h3 style="font-size:0.92rem; margin-bottom:8px;">Bitácora de Eventos On-Chain (Logs)</h3>
+        <div id="eventLogsBox" class="log-box"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SMART CONTRACT & PRUEBAS -->
+    <section id="tab-contract" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Código Fuente Solidity: <code>CachipunArena.sol</code></h2>
+            <span class="pill pill-green" id="compilerBadge">solc 0.8.39</span>
+          </div>
+          <pre id="solidityCodeView" class="code-viewer"></pre>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Arquitectura DApp &amp; Evidencia de Pruebas</h2>
+            <span class="pill pill-cyan">9/9 Tests EVM OK</span>
+          </div>
+          <div class="terms-box">
+            <strong>Capas del Sistema:</strong>
+            <ul style="margin-left:18px; margin-top:6px; font-size:0.8rem;">
+              <li><strong>Capa Presentación (Frontend):</strong> HTML5/CSS3/JS + Ethers.js v6 (Wallet EIP-1193 / Sandbox ECDSA).</li>
+              <li><strong>Capa Lógica On-Chain (EVM):</strong> <code>CachipunArena.sol</code> (Commit-Reveal, T&amp;C, SBT ERC-721, DAO-Lite).</li>
+              <li><strong>Capa Oráculos &amp; Privacidad:</strong> ZKP Adult Attestation (Ley 21.719), Chainlink VRF, Feed ETH/CLP.</li>
+              <li><strong>Capa Datos e Inmutabilidad:</strong> Bloques encadenados, State Trie, Merkle Root, Eventos indexados.</li>
+            </ul>
+          </div>
+          <h3 style="font-size:0.9rem; margin-bottom:8px;">Resumen de Verificación Automatizada (EDR Cancun EVM)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Caso de Prueba</th><th>Estado</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Estado inicial &amp; TERMS_HASH</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Oráculo ZKP +18 (rechaza firma falsa)</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Firma ECDSA de Términos para iniciar</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Flujo Commit-Reveal &amp; SBT Bronce</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Bloqueo Soulbound (transferFrom revierte)</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Desempate con Oráculo Chainlink VRF</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Oráculo Referencial ETH/CLP de Gas</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Reclamo de victoria por Timeout</td><td><span class="pill pill-green">PASS</span></td></tr>
+                <tr><td>Votación DAO-Lite sin doble voto</td><td><span class="pill pill-green">PASS</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/ethers.umd.min.js"></script>
+  <script src="js/contract-artifact.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

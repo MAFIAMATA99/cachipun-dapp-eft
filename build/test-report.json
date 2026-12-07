@@ -1,0 +1,69 @@
+{
+  "timestamp": "2026-12-07T02:49:44.524Z",
+  "compiler": "0.8.39+commit.ce47f2c8.Emscripten.clang",
+  "contractAddress": "0x773c814a68794B9Bc3cD8c678A72c924De41F59B",
+  "totalTests": 9,
+  "passed": 9,
+  "gasMetrics": {
+    "deployContract": 2977355,
+    "verifyAgeZkp": 77249,
+    "acceptTermsAndSign": 146726,
+    "createMatch": 165660,
+    "joinMatch": 79253,
+    "commitMoveP1": 56968,
+    "commitMoveP2": 67273,
+    "revealMoveP1": 39469,
+    "revealMoveP2AndSbt": 230872,
+    "fulfillVrfTieBreak": 234893,
+    "createProposal": 228667,
+    "voteDao": 74778,
+    "executeDao": 69310
+  },
+  "results": [
+    {
+      "name": "Estado inicial del sistema",
+      "status": "PASS",
+      "detail": "TermsHash=0x0d8967ce2f8e... ETH/CLP=2850000"
+    },
+    {
+      "name": "Oraculo ZKP de mayoria de edad",
+      "status": "PASS",
+      "detail": "Rechaza firma falsa y acepta atestacion booleana sin PII"
+    },
+    {
+      "name": "Firma digital ECDSA para iniciar",
+      "status": "PASS",
+      "detail": "Validacion ecrecover exitosa para Jugador 1 y Jugador 2"
+    },
+    {
+      "name": "Flujo Commit-Reveal y SBT Bronce",
+      "status": "PASS",
+      "detail": "Ganador J1 (0x7eb39f...), Gas Create=165660, Gas Reveal2=230872"
+    },
+    {
+      "name": "Restriccion Soulbound (ERC-721 no transferible)",
+      "status": "PASS",
+      "detail": "transferFrom y approve bloqueados on-chain"
+    },
+    {
+      "name": "Oraculo VRF para desempate",
+      "status": "PASS",
+      "detail": "Empate Paper/Paper resuelto con randomWord=777 firmado por VRF"
+    },
+    {
+      "name": "Oraculo referencial ETH/CLP",
+      "status": "PASS",
+      "detail": "120k gas @ 1 gwei = $372 CLP referencial"
+    },
+    {
+      "name": "Proteccion Timeout anti-abandono",
+      "status": "PASS",
+      "detail": "Victoria reclamada tras expirar deadline sin commit rival"
+    },
+    {
+      "name": "Gobernanza DAO-lite parametrica",
+      "status": "PASS",
+      "detail": "Propuesta ejecutada (timeout=180s, pointsPerWin=120) sin doble voto"
+    }
+  ]
+}

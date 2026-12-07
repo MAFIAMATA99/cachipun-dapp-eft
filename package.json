@@ -1,0 +1,34 @@
+{
+  "name": "cachipun-dapp-eft",
+  "version": "1.0.0",
+  "description": "DApp Cachipun Arena en Modo Cumplimiento Normativo (EFT BCY0010 - Duoc UC)",
+  "main": "scripts/local-node.js",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "compile": "node scripts/compile.js",
+    "test": "node test/CachipunArena.test.js",
+    "node": "node scripts/local-node.js",
+    "serve": "node scripts/serve-dapp.js"
+  },
+  "keywords": [
+    "blockchain",
+    "solidity",
+    "dapp",
+    "commit-reveal",
+    "soulbound-token",
+    "duoc-uc",
+    "bcy0010"
+  ],
+  "author": "Cristobal Merino & Maiquel Puma",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@nomicfoundation/edr": "^0.27.1",
+    "ethers": "^6.17.0",
+    "pptxgenjs": "^4.0.1",
+    "solc": "^0.8.39"
+  }
+}
