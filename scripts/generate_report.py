@@ -273,8 +273,8 @@ def build_report():
         ["Docente", "Gonzalo García"],
         ["Fecha de Entrega", "Jueves 10 de diciembre de 2026"],
         ["Institución", "Duoc UC — Escuela de Informática y Telecomunicaciones"],
-        ["Enlace GitHub (Código)", "https://github.com/MAFIAMATA99/cachipun-dapp-eft  [Verificar publicación antes de subir a AVA]"],
-        ["Enlace DApp Funcional", "https://mafiamata99.github.io/cachipun-dapp-eft/  [Activar GitHub Pages en carpeta /docs]"],
+        ["Enlace GitHub (Código)", "https://github.com/MAFIAMATA99/cachipun-dapp-eft"],
+        ["Enlace DApp Funcional", "https://mafiamata99.github.io/cachipun-dapp-eft/"],
     ]
     add_styled_table(doc, ["Campo Académico", "Detalle del Proyecto"], meta_rows, col_widths=[2.1, 4.6])
 
